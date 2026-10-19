@@ -371,7 +371,7 @@ A menu entry is a whole pipeline rather than a model, because the composition
 is not a choice worth offering: sortformer produces no text and must be
 paired, and the models that transcribe and attribute in one pass cannot be
 paired with anything. Three architectures: a diarizer paired with a model that
-supplies the words, `multitalker-parakeet` whose `bundle/` GGUF has sortformer
+supplies the words, `multitalker-parakeet` whose GGUF has sortformer
 embedded, and MOSS, an audio-LLM emitting `[Sxx]` tags for the runtime to
 parse.
 
