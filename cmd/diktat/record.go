@@ -22,8 +22,10 @@ import (
 
 // runRecord captures from the microphone until Esc or Ctrl-C and writes the
 // audio to the current directory as Opus, for `diktat transcribe` to take
-// later. The capture is the daemon's own path, 16 kHz mono, so a meeting
-// recorded here is what the models expect without resampling.
+// later. The capture is 16 kHz, what the models expect without resampling,
+// with every channel the microphone has: two microphones a few centimetres
+// apart hear a voice at different times and levels, which a mix to one
+// discards for good.
 //
 // The audio goes to the encoder as it arrives, so the file grows on disk and
 // memory stays flat however long the meeting runs. Closing the terminal ends
@@ -45,13 +47,14 @@ func runRecord(args []string) {
 	}
 	out := time.Now().Format("recording-2006-01-02T15-04-05.opus")
 
-	rec, err := audio.NewRecorder()
+	rec, err := audio.NewRecorder(0)
 	if err != nil {
 		log.Fatalf("recorder: %v", err)
 	}
 	defer rec.Close()
 
-	enc, err := startEncoder(out)
+	ch := rec.Channels()
+	enc, err := startEncoder(out, ch)
 	if err != nil {
 		log.Fatalf("write %s: %v", out, err)
 	}
@@ -123,11 +126,12 @@ func runRecord(args []string) {
 			restore()
 			log.Fatalf("write %s: %v: %s", out, err, enc.stderr())
 		}
-		n += len(samples)
-		tr.add(samples)
-		rt.add(samples)
+		n += len(samples) / ch
+		mono := audio.Mix(samples, ch)
+		tr.add(mono)
+		rt.add(mono)
 		if bd != nil {
-			bd.add(samples)
+			bd.add(mono)
 		}
 	}
 loop:
@@ -237,23 +241,30 @@ func termios(fd uintptr, req uintptr, t *syscall.Termios) error {
 	return nil
 }
 
-// encoder is ffmpeg turning raw samples on its stdin into Opus at 32 kbit/s,
-// about 14 MB an hour. Measured on eleven minutes of one speaker through
-// parakeet-tdt-0.6b-v2, 24k and above changed the same 0.2% of words against
+// encoder is ffmpeg turning raw samples on its stdin into Opus at 40 kbit/s a
+// channel, about 18 MB an hour each.
+//
+// Mono was measured on eleven minutes of one speaker through
+// parakeet-tdt-0.6b-v2: 24k and above changed the same 0.2% of words against
 // the uncompressed audio and 12k twice that; speech and audio modes did not
-// differ. 32k is the margin for what that did not cover: several speakers, a
-// distant microphone, and the diarizers.
+// differ. 32k was the margin for what that did not cover: several speakers, a
+// distant microphone, and the diarizers. A channel at 40k comes back as close
+// to the original as mono at 32k does, measured on eight seconds of speech
+// with each further channel delayed and given its own noise; less fell short
+// with two channels at 48k and six at 192k.
 type encoder struct {
 	cmd  *exec.Cmd
 	in   io.WriteCloser
 	errs bytes.Buffer
 }
 
-func startEncoder(path string) (*encoder, error) {
+func startEncoder(path string, channels int) (*encoder, error) {
 	e := &encoder{}
 	e.cmd = exec.Command("ffmpeg", "-v", "error", "-n",
-		"-f", "s16le", "-ar", strconv.Itoa(audio.SampleRate), "-ac", "1", "-i", "-",
-		"-c:a", "libopus", "-b:a", "32k", "-application", "voip", path)
+		"-f", "s16le", "-ar", strconv.Itoa(audio.SampleRate),
+		"-ac", strconv.Itoa(channels), "-i", "-",
+		"-c:a", "libopus", "-b:a", fmt.Sprintf("%dk", 40*channels),
+		"-application", "voip", path)
 	e.cmd.Stderr = &e.errs
 	// Its own process group, so Ctrl-C or a closed terminal reaches only
 	// diktat, which then ends the file. Signalled with the rest of the group,

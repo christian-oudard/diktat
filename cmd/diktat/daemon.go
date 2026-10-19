@@ -138,7 +138,7 @@ func runDaemon(args []string) {
 	}
 	defer os.Remove(modelPath)
 
-	rec, err := audio.NewRecorder()
+	rec, err := audio.NewRecorder(1)
 	if err != nil {
 		log.Fatalf("audio recorder: %v", err)
 	}
@@ -1308,7 +1308,7 @@ func (d *daemon) keep(pressed time.Time, samples []int16, wait *debuglog.Wait) {
 		return
 	}
 	name := pressed.Format("2006-01-02T15-04-05.000") + ".opus"
-	enc, err := startEncoder(filepath.Join(debuglog.Dir(), name))
+	enc, err := startEncoder(filepath.Join(debuglog.Dir(), name), 1)
 	if err != nil {
 		log.Printf("debug: %v", err)
 		return

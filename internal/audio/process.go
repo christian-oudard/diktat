@@ -20,6 +20,22 @@ const (
 // stored form and the [-1, 1] the model works in.
 const full = 32768
 
+// Mix averages each frame of interleaved samples to one channel.
+func Mix(samples []int16, channels int) []int16 {
+	if channels == 1 {
+		return samples
+	}
+	out := make([]int16, len(samples)/channels)
+	for i := range out {
+		var sum int
+		for _, s := range samples[i*channels : (i+1)*channels] {
+			sum += int(s)
+		}
+		out[i] = int16(sum / channels)
+	}
+	return out
+}
+
 // Levels returns the peak absolute amplitude and RMS of the samples, both on
 // the [0, 1] scale the log and IsSilent's threshold use.
 func Levels(samples []int16) (peak, rms float64) {

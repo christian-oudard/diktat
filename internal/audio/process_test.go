@@ -2,6 +2,7 @@ package audio
 
 import (
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -37,7 +38,7 @@ func TestAppendSamplesCapsBuffer(t *testing.T) {
 	defer func(n int) { maxSamples = n }(maxSamples)
 	maxSamples = 5 * SampleRate
 
-	r := &Recorder{}
+	r := &Recorder{ch: 1}
 	chunk := make([]int16, SampleRate)
 	for i := 0; i < 2*maxSamples/SampleRate+10; i++ {
 		r.appendSamples(chunk)
@@ -51,7 +52,7 @@ func TestAppendSamplesPartialFinalChunk(t *testing.T) {
 	defer func(n int) { maxSamples = n }(maxSamples)
 	maxSamples = 5 * SampleRate
 
-	r := &Recorder{}
+	r := &Recorder{ch: 1}
 	r.appendSamples(make([]int16, maxSamples-10))
 	r.appendSamples(make([]int16, 100))
 	if len(r.buf) != maxSamples {
@@ -63,7 +64,7 @@ func TestDrainKeepsEverythingPastTheCap(t *testing.T) {
 	defer func(n int) { maxSamples = n }(maxSamples)
 	maxSamples = 5 * SampleRate
 
-	r := &Recorder{}
+	r := &Recorder{ch: 1}
 	r.Start()
 	chunk := make([]int16, SampleRate)
 	total := 0
@@ -74,5 +75,32 @@ func TestDrainKeepsEverythingPastTheCap(t *testing.T) {
 	total += len(r.Stop())
 	if want := 3 * maxSamples; total != want {
 		t.Errorf("drained %d samples, want all %d", total, want)
+	}
+}
+
+// The mix is the mean of each frame's channels, which is what a mono capture
+// of the same microphone would have held.
+func TestMix(t *testing.T) {
+	got := Mix([]int16{100, 300, -50, 50, 32767, 32767}, 2)
+	want := []int16{200, 0, 32767}
+	if !slices.Equal(got, want) {
+		t.Errorf("Mix = %v, want %v", got, want)
+	}
+	mono := []int16{1, 2, 3}
+	if got := Mix(mono, 1); !slices.Equal(got, mono) {
+		t.Errorf("Mix of mono = %v, want it unchanged", got)
+	}
+}
+
+// The runaway guard is a length of audio, so it holds as many samples as
+// there are channels.
+func TestAppendSamplesCapCountsFrames(t *testing.T) {
+	defer func(n int) { maxSamples = n }(maxSamples)
+	maxSamples = 5 * SampleRate
+
+	r := &Recorder{ch: 2}
+	r.appendSamples(make([]int16, 3*maxSamples))
+	if len(r.buf) != 2*maxSamples {
+		t.Errorf("buffer is %d samples, want %d", len(r.buf), 2*maxSamples)
 	}
 }

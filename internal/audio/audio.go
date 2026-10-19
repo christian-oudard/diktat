@@ -1,4 +1,4 @@
-// Package audio captures 16kHz mono float32 audio via miniaudio (malgo).
+// Package audio captures 16kHz audio via miniaudio (malgo).
 package audio
 
 import (
@@ -24,9 +24,9 @@ const SampleRate = wav.SampleRate
 // dropped.
 const RunawayGuard = time.Hour
 
-// maxSamples is that guard in samples. A var rather than a const so a test
-// can shrink it: filling an hour-sized buffer for real would allocate 230 MB
-// to prove a bounds check.
+// maxSamples is that guard in samples of one channel. A var rather than a
+// const so a test can shrink it: filling an hour-sized buffer for real would
+// allocate 230 MB to prove a bounds check.
 var maxSamples = SampleRate * int(RunawayGuard/time.Second)
 
 // CallbackDeadline is how long a recording may run with not one callback
@@ -50,14 +50,19 @@ type Recorder struct {
 	ctx    *malgo.AllocatedContext
 	device *malgo.Device
 
+	// ch is the channel count asked for, 0 for the device's own. Once the
+	// device is open it is the count delivered.
+	ch int
+
 	mu     sync.Mutex
 	active bool
 	buf    []int16
 }
 
-// NewRecorder initializes the miniaudio context and a 16kHz mono 16-bit
-// capture device. Recording is gated by Start, which only arms the callback:
-// the device runs and delivers audio for the whole session, and what Start
+// NewRecorder initializes the miniaudio context and a 16kHz 16-bit capture
+// device with the given number of channels, or 0 for every channel the device
+// has. Samples arrive interleaved. Recording is gated by Start, which only
+// arms the callback: the device runs and delivers audio for the whole session, and what Start
 // changes is whether any of it is kept.
 //
 // So the audio stack sees a capture stream held open from daemon start to
@@ -65,13 +70,13 @@ type Recorder struct {
 // entire time. That is the right trade here, since renegotiating the profile
 // costs a second or two and a dictation tool is always about to want the
 // microphone, but see Rebuild for what it costs.
-func NewRecorder() (*Recorder, error) {
+func NewRecorder(channels int) (*Recorder, error) {
 	ctx, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
 	if err != nil {
 		return nil, fmt.Errorf("init malgo context: %w", err)
 	}
 
-	r := &Recorder{ctx: ctx}
+	r := &Recorder{ctx: ctx, ch: channels}
 	if err := r.open(); err != nil {
 		_ = ctx.Uninit()
 		ctx.Free()
@@ -86,7 +91,7 @@ func NewRecorder() (*Recorder, error) {
 func (r *Recorder) open() error {
 	cfg := malgo.DefaultDeviceConfig(malgo.Capture)
 	cfg.Capture.Format = malgo.FormatS16
-	cfg.Capture.Channels = 1
+	cfg.Capture.Channels = uint32(r.ch)
 	cfg.SampleRate = SampleRate
 	cfg.Alsa.NoMMap = 1
 
@@ -100,9 +105,13 @@ func (r *Recorder) open() error {
 	}
 	r.mu.Lock()
 	r.device = dev
+	r.ch = int(dev.CaptureChannels())
 	r.mu.Unlock()
 	return nil
 }
+
+// Channels is how many channels each frame of a capture holds.
+func (r *Recorder) Channels() int { return r.ch }
 
 // capture is the device callback, accumulating into buf while armed.
 func (r *Recorder) capture(_, in []byte, frameCount uint32) {
@@ -114,10 +123,10 @@ func (r *Recorder) capture(_, in []byte, frameCount uint32) {
 	// Trust the frame count only as far as the buffer goes. This is a
 	// callback from C during a dictation, so reading past the end is not an
 	// error value, it is the daemon disappearing mid-sentence.
-	if n := len(in) / 2; n < int(frameCount) {
+	if n := len(in) / 2 / r.ch; n < int(frameCount) {
 		frameCount = uint32(n)
 	}
-	samples := make([]int16, frameCount)
+	samples := make([]int16, int(frameCount)*r.ch)
 	for i := range samples {
 		samples[i] = int16(binary.LittleEndian.Uint16(in[2*i:]))
 	}
@@ -162,7 +171,7 @@ func (r *Recorder) Rebuild() error {
 // appendSamples accumulates up to maxSamples, dropping the rest. Callers hold
 // r.mu.
 func (r *Recorder) appendSamples(samples []int16) {
-	room := maxSamples - len(r.buf)
+	room := maxSamples*r.ch - len(r.buf)
 	if room <= 0 {
 		return
 	}
