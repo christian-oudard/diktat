@@ -370,10 +370,9 @@ greeting, which the detector had missed.
 A menu entry is a whole pipeline rather than a model, because the composition
 is not a choice worth offering: sortformer produces no text and must be
 paired, and the models that transcribe and attribute in one pass cannot be
-paired with anything. Three architectures: a diarizer paired with a model that
-supplies the words, `multitalker-parakeet` whose GGUF has sortformer
-embedded, and MOSS, an audio-LLM emitting `[Sxx]` tags for the runtime to
-parse.
+paired with anything. Two architectures: a diarizer paired with a model that
+supplies the words, and `multitalker-parakeet`, whose GGUF has sortformer
+embedded.
 
 Where the identity comes from is the whole difference between the pairs and
 the rest, and it is why only a pair may be cut. A model that attributes its own
@@ -400,9 +399,8 @@ model has them, since asking a model that has not got them fails the run rather
 than being ignored, and a diarizer is asked for nothing finer than Auto.
 
 The speaker cap is the column that decides most choices. Everything descended
-from sortformer stops at four, and the only entry with no declared cap is the
-audio-LLM, whose working set grows with the recording. Nothing declared is not
-the same as unlimited, hence "unstated".
+from sortformer stops at four, and the clustering entry is the only way past
+that.
 
 Memory inverts what the dictation menu learned. Sortformer streams with a
 speaker cache, so it took a 1h49m recording in one pass at 248 MiB, where

@@ -29,8 +29,7 @@ type Pipeline struct {
 	// where the first supplies the words and the second the speaker rows they
 	// are attributed to.
 	Models []Spec
-	// Speakers is the most it can tell apart, or 0 where the model declares
-	// no limit. For a pair it is the diarizer's, since that is where the
+	// Speakers is the most it can tell apart. For a pair it is the diarizer's, since that is where the
 	// identity comes from however many voices the transcriber can hear.
 	//
 	// This is the column that decides most choices here: everything descended
@@ -70,11 +69,9 @@ type Pipeline struct {
 }
 
 // Diarizers is the menu, ordered by what it costs to run, which here means
-// memory rather than download: every entry fits on any card that fits its
-// weights except the last, whose working set grows with the length of the
-// recording.
+// memory rather than download.
 //
-// Three architectures reach a speaker-labelled transcript, and they are not
+// Two architectures reach a speaker-labelled transcript, and they are not
 // variations on each other:
 //
 //   - Pair a diarizer with a model that supplies the words, and join the two
@@ -85,10 +82,8 @@ type Pipeline struct {
 //   - Run a model that was trained to do both. multitalker-parakeet embeds
 //     the same sortformer in its own GGUF and hands back a transcript with
 //     the speakers already on it.
-//   - Run an audio-LLM that emits speaker tags as text. MOSS writes
-//     [start][Sxx]text[end] and the runtime parses it.
 //
-// The published numbers are not comparable across those three, because they
+// The published numbers are not comparable across those two, because they
 // are scored on different things: parakeet's word error is measured on read
 // audiobook speech, and multitalker's 19.35% is cpWER on sixteen real
 // meetings, which counts an attribution mistake as an error. Only the second
@@ -176,17 +171,6 @@ var Diarizers = []Pipeline{
 		Note:     "the same, for the 24 languages the v2 does not take",
 	},
 	{
-		Name: "MOSS-Transcribe-Diarize",
-		Models: []Spec{
-			{"MOSS-Transcribe-Diarize", "Q8_0", 941, []string{"en", "zh"}},
-		},
-		Speech:   Detector,
-		Speakers: 0,
-		Langs:    []string{"en", "zh"},
-		Piece:    2 * time.Minute,
-		Note:     "no speaker cap: found 10 where the others found 4, but only within a piece",
-	},
-	{
 		Name: "MOSS-Transcribe-Diarize + sortformer",
 		Models: []Spec{
 			{"MOSS-Transcribe-Diarize", "Q8_0", 941, []string{"en", "zh"}},
@@ -206,15 +190,8 @@ var parakeetV3Langs = []string{
 	"en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "hr", "hu",
 	"it", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk"}
 
-// Cap renders the speaker limit for the listing. Nothing declared is not the
-// same as unlimited, and saying "unlimited" where the model simply never said
-// would be inventing a guarantee.
-func (p Pipeline) Cap() string {
-	if p.Speakers == 0 {
-		return "unstated"
-	}
-	return fmt.Sprintf("up to %d", p.Speakers)
-}
+// Cap renders the speaker limit for the listing.
+func (p Pipeline) Cap() string { return fmt.Sprintf("up to %d", p.Speakers) }
 
 // Size is what the whole entry costs to fetch, which for a pair is both
 // halves: someone deciding whether to download one is deciding about the

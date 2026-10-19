@@ -2,20 +2,12 @@ package models
 
 import "testing"
 
-// The speaker cap is the column the menu exists for, so what it renders is
-// worth pinning: an entry that declares no limit has not promised one, and
-// printing "unlimited" there would be inventing a guarantee the model card
-// never made.
-func TestCapRendering(t *testing.T) {
-	for _, c := range []struct {
-		speakers int
-		want     string
-	}{
-		{0, "unstated"},
-		{4, "up to 4"},
-	} {
-		if got := (Pipeline{Speakers: c.speakers}).Cap(); got != c.want {
-			t.Errorf("Cap(%d) = %q, want %q", c.speakers, got, c.want)
+// The speaker cap is the column the menu exists for, and a count that reaches
+// it is reported as a floor, so every entry has to declare one.
+func TestEveryEntryDeclaresACap(t *testing.T) {
+	for _, p := range Diarizers {
+		if p.Speakers <= 0 {
+			t.Errorf("%s declares no speaker cap", p.Name)
 		}
 	}
 }

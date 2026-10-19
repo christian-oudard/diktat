@@ -121,7 +121,7 @@ func runTranscribe(args []string) {
 	// down the line can tell the difference: four labels on a recording of a
 	// dozen people look exactly like four people. Said here because this is the
 	// only place that knows both numbers.
-	if p.Speakers > 0 && found >= p.Speakers {
+	if found >= p.Speakers {
 		log.Printf("%d is the most %s can tell apart, so it is what this recording"+
 			" has at least, not what it has: any voice past that is pooled"+
 			" into one of these labels", p.Speakers, p.Name)

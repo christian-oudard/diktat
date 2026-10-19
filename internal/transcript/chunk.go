@@ -1,10 +1,10 @@
 // Package transcript turns a recording into a document that says who spoke.
 //
-// It exists because the model that can represent this kind of recording
-// cannot hold one: MOSS is the only entry with no speaker cap, and it holds
-// ~130 MiB per audio minute, so an hour of it does not fit on a laptop card.
-// Cutting is therefore not an optimisation, it is the only way to run it at
-// all, and everything here is about cutting without damaging the transcript.
+// It exists because the models that supply the words cannot hold a whole
+// recording: parakeet-tdt-0.6b-v2 is good for about four minutes on an 8 GB
+// card, and MOSS holds ~130 MiB per audio minute. Cutting is therefore not an
+// optimisation, it is the only way to run them at all, and everything here is
+// about cutting without damaging the transcript.
 package transcript
 
 import "time"
