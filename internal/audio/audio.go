@@ -163,9 +163,29 @@ func (r *Recorder) capture(_, in []byte, frameCount uint32) {
 // The caller must not be recording: the device the capture is arriving on is
 // the one being closed.
 func (r *Recorder) Rebuild() error {
-	r.device.Uninit()
+	r.closeDevice()
 	time.Sleep(teardownWait)
 	return r.open()
+}
+
+// closeDevice stops the device before releasing it. Uninit alone tells the
+// worker thread to exit and waits for it, but on PulseAudio that thread sits
+// in a blocking main loop iteration that only incoming audio or Stop's wakeup
+// ends. Once the sound server dies there is no audio, so Uninit would wait
+// forever, and the server dying is one of the things Rebuild is for. Stop
+// fails against a dead server, which is expected; it has still woken the loop.
+//
+// The device is forgotten here because reopening can fail, and a later Rebuild
+// or Close must not free the same device twice.
+func (r *Recorder) closeDevice() {
+	if r.device == nil {
+		return
+	}
+	_ = r.device.Stop()
+	r.device.Uninit()
+	r.mu.Lock()
+	r.device = nil
+	r.mu.Unlock()
 }
 
 // appendSamples accumulates up to maxSamples, dropping the rest. Callers hold
@@ -211,9 +231,7 @@ func (r *Recorder) Stop() []int16 {
 
 // Close stops the device and releases the context.
 func (r *Recorder) Close() {
-	if r.device != nil {
-		r.device.Uninit()
-	}
+	r.closeDevice()
 	if r.ctx != nil {
 		_ = r.ctx.Uninit()
 		r.ctx.Free()
