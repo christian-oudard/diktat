@@ -173,23 +173,23 @@ func wordRows(words []stamped, width int, glyph func(from, to int) rune) []row {
 }
 
 // audible fits each word's times to its sound, by the meter's own test of
-// what is silent. The model's stamps can be out by half a second either way,
-// and a word stamped as lasting through the pause after it would draw the
-// pause on its letters, or one stamped as ending early would draw its tail in
-// the gap. So silence is trimmed off a word's ends, and the sound beside it is
-// taken in, up to the words either side, or for the first word back to lo,
-// where the word before it ended. A word with no sound in it keeps its times.
+// what is silent. The streaming model emits a word's tokens as soon as the
+// word before it ends, looking ahead into audio it has not stamped yet, so a
+// word's start is stamped across the pause before it; the punctuation after
+// it lands on its sound, and its end can still be early. So a word ends where
+// the sound running on from its stamped end stops, at the latest where the
+// next word is stamped to start, and starts where the run of sound back from
+// that end starts, at the earliest where the word before it ended, or for the
+// first word lo. A word with no sound in it keeps its times.
 func audible(words []stamped, lo int, glyph func(from, to int) rune) []stamped {
 	out := slices.Clone(words)
 	silent := func(from, to int) bool { return glyph(from, to) == heights[0] }
 	for i, w := range out {
-		for w.start+wordWindow <= w.end && silent(w.start, w.start+wordWindow) {
-			w.start += wordWindow
+		end := w.end
+		for end-wordWindow >= w.start && silent(end-wordWindow, end) {
+			end -= wordWindow
 		}
-		for w.end-wordWindow >= w.start && silent(w.end-wordWindow, w.end) {
-			w.end -= wordWindow
-		}
-		if w.start+wordWindow > w.end {
+		if end-wordWindow < w.start {
 			continue
 		}
 		hi := math.MaxInt
@@ -199,13 +199,14 @@ func audible(words []stamped, lo int, glyph func(from, to int) rune) []stamped {
 		if i+1 < len(out) {
 			hi = out[i+1].start
 		}
-		for w.start-wordWindow >= lo && !silent(w.start-wordWindow, w.start) {
-			w.start -= wordWindow
+		for end+wordWindow <= hi && !silent(end, end+wordWindow) {
+			end += wordWindow
 		}
-		for w.end+wordWindow <= hi && !silent(w.end, w.end+wordWindow) {
-			w.end += wordWindow
+		start := end - wordWindow
+		for start-wordWindow >= lo && !silent(start-wordWindow, start) {
+			start -= wordWindow
 		}
-		out[i] = w
+		out[i] = stamped{w.text, start, end}
 	}
 	return out
 }

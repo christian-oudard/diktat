@@ -49,9 +49,10 @@ column, taken from the audio that column stands for. A word's letters stand
 for the word's own audio, stretched or squeezed to their width; the
 punctuation and space between two words stand for the time between them, so
 a pause draws blank where the text pauses, and words that run together draw
-no gap. The model's word times can be out by a few hundred milliseconds, so
-each word is first fitted to the sound around it: it takes in all of its sound
-and none of the silence beside it. The levels are on the meter's scale, so
+no gap. The model stamps a word as starting where the word before it ended,
+even across a pause, and its end can be early by a few hundred milliseconds,
+so each word is first fitted to its sound: the run of sound that ends at or
+just after its stamped end, going back no further than the word before it. The levels are on the meter's scale, so
 steady background noise draws blank and anything louder draws.
 
 The row being written is at the bottom. The meter blocks for the audio after

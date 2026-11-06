@@ -213,6 +213,25 @@ func TestWordRowsGrowWordsOverTheirSound(t *testing.T) {
 	}
 }
 
+// A word is stamped from where the word before it ended, across the pause
+// before it, so it starts where the run of sound at its end starts.
+func TestWordRowsStartWordsAtTheirSound(t *testing.T) {
+	words := []stamped{{"ab", 0, 1000}, {"cd", 1000, 4000}}
+	rows := fitted(words, 80, heardIn([2]int{0, 1000}, [2]int{3000, 4000}))
+	if len(rows) != 1 || rows[0].levels != "██ ██" {
+		t.Errorf("got %q, want the pause in the gap", rows)
+	}
+}
+
+// The tail of the word before is not this word's sound.
+func TestAudibleIgnoresTheTailOfTheWordBefore(t *testing.T) {
+	ws := audible([]stamped{{"ab", 0, 1000}, {"cd", 1000, 4000}},
+		0, heardIn([2]int{0, 1320}, [2]int{3040, 4000}))
+	if ws[1].start != 3040 {
+		t.Errorf("cd starts at %d, want 3040", ws[1].start)
+	}
+}
+
 // The first word of a row grows back no further than where the word before
 // it, on the row above, ended.
 func TestAudibleStopsAtTheWordBefore(t *testing.T) {
