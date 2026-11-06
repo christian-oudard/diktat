@@ -54,8 +54,9 @@ each word is first fitted to the sound around it: it takes in all of its sound
 and none of the silence beside it. The levels are on the meter's scale, so
 steady background noise draws blank and anything louder draws.
 
-The row being written is at the bottom, with the meter blocks for the audio
-after its last word below it, one per 100 ms, as the meter draws them. Each
+The row being written is at the bottom. The meter blocks for the audio after
+its last word carry on along its level line, one per 100 ms, as the meter
+draws them, and those that do not fit wrap below its text. Each
 new word is added to that row and replaces its blocks. When the next word
 does not fit, the row is finished, and stays where it is as the next row
 starts below it.

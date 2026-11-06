@@ -18,9 +18,9 @@ import (
 // own audio. The meter writes its blocks here, one rune per frame of the
 // recording, and they go straight to the terminal. The bottom of the screen
 // is the row being written, if there is one, and the blocks after its last
-// word. When the words change, that area is cleared and drawn again; a row
-// the next word does not fit on is finished, drawn above it, and never
-// touched again.
+// word, which carry on along the row's level line and wrap below its text.
+// When the words change, that area is cleared and drawn again; a row the next
+// word does not fit on is finished, drawn above it, and never touched again.
 type board struct {
 	meter, text io.Writer
 	width       func() int
@@ -31,17 +31,24 @@ type board struct {
 	audio []int16
 	base  int
 	// blocks is every block the meter has drawn. Those from shown on are at
-	// the bottom, below the row being written if row is set.
-	blocks []rune
-	shown  int
-	row    bool
+	// the bottom. If row is set, those before wrap are on the level line of
+	// the row being written, and the rest below its text.
+	blocks      []rune
+	shown, wrap int
+	row         bool
 	// done is how many words are in finished rows, and prev is where the last
 	// of them ends.
 	done, prev int
 }
 
 func (b *board) Write(p []byte) (int, error) {
-	b.blocks = append(b.blocks, []rune(string(p))...)
+	r := []rune(string(p))
+	b.blocks = append(b.blocks, r...)
+	if at := b.wrap - (len(b.blocks) - len(r)); b.row && at >= 0 && at < len(r) {
+		// Past the row's text, rather than wrapping onto it.
+		_, err := fmt.Fprint(b.meter, string(r[:at])+"\n\n"+string(r[at:]))
+		return len(p), err
+	}
 	return b.meter.Write(p)
 }
 
@@ -53,9 +60,11 @@ func (b *board) show(words []stamped) {
 	// Back to the top of the area. A row filled to the last column leaves the
 	// cursor on it, so the blocks take up ceil(len/width) rows, and at least
 	// the one the cursor is on.
-	up := max((len(b.blocks)-b.shown+w-1)/w, 1) - 1
-	if b.row {
-		up += 2
+	up := 0
+	if !b.row {
+		up = max((len(b.blocks)-b.shown+w-1)/w, 1) - 1
+	} else if over := len(b.blocks) - b.wrap; over > 0 {
+		up = max((over+w-1)/w, 1) + 1
 	}
 	if up > 0 {
 		fmt.Fprintf(b.meter, "\x1b[%dA", up)
@@ -76,7 +85,6 @@ func (b *board) show(words []stamped) {
 	}
 	end := b.prev
 	if b.row = len(rows) == 1; b.row {
-		b.draw(rows[0])
 		end = fit[len(fit)-1].end
 	}
 	if cut := b.prev - b.base; cut > 0 {
@@ -84,7 +92,22 @@ func (b *board) show(words []stamped) {
 		b.base = b.prev
 	}
 	b.shown = min((end+frame/2)/frame, len(b.blocks))
-	fmt.Fprint(b.meter, string(b.blocks[b.shown:]))
+	if !b.row {
+		fmt.Fprint(b.meter, string(b.blocks[b.shown:]))
+		return
+	}
+	r := rows[0]
+	cols := len([]rune(r.levels))
+	b.wrap = b.shown + w - cols
+	inline := b.blocks[b.shown:min(b.wrap, len(b.blocks))]
+	fmt.Fprintln(b.meter, r.levels+string(inline))
+	fmt.Fprintln(b.text, r.text)
+	if len(b.blocks) > b.wrap {
+		fmt.Fprint(b.meter, string(b.blocks[b.wrap:]))
+	} else {
+		// Back to the end of the level line, where the next block goes.
+		fmt.Fprintf(b.meter, "\x1b[2A\x1b[%dG", cols+len(inline)+1)
+	}
 }
 
 func (b *board) draw(r row) {
@@ -92,9 +115,12 @@ func (b *board) draw(r row) {
 	fmt.Fprintln(b.text, r.text)
 }
 
-// close ends the meter's last row.
+// close ends the meter's last row, or moves past the row's text if the cursor
+// is on its level line.
 func (b *board) close() {
-	if len(b.blocks) > b.shown {
+	if b.row && len(b.blocks) <= b.wrap {
+		fmt.Fprint(b.meter, "\n\n")
+	} else if len(b.blocks) > b.shown {
 		fmt.Fprintln(b.meter)
 	}
 }

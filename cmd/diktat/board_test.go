@@ -37,20 +37,21 @@ var (
 	there = stamped{"there", 6 * frame, 10 * frame}
 )
 
-// A word replaces the blocks of its audio, and the blocks after it stay below.
-// The next word joins it on the same row, which is drawn again.
+// A word replaces the blocks of its audio, and the blocks after it carry on
+// along its level line, with the cursor left at their end. The next word
+// joins it on the same row, which is drawn again.
 func TestBoardGrowsTheRow(t *testing.T) {
 	b, screen := testBoard(20)
 	b.Write([]byte(blocks(12)))
 	b.show([]stamped{hello})
-	want := blocks(12) + "\r\x1b[J" + "█████\n" + "hello\n" + blocks(7)
+	want := blocks(12) + "\r\x1b[J" + "█████" + blocks(7) + "\n" + "hello\n" + "\x1b[2A\x1b[13G"
 	if screen.String() != want {
 		t.Errorf("got %q\nwant %q", screen.String(), want)
 	}
 
 	screen.Reset()
 	b.show([]stamped{hello, there})
-	want = "\x1b[2A\r\x1b[J" + "█████ █████\n" + "hello there\n" + blocks(2)
+	want = "\r\x1b[J" + "█████ █████" + blocks(2) + "\n" + "hello there\n" + "\x1b[2A\x1b[14G"
 	if screen.String() != want {
 		t.Errorf("got %q\nwant %q", screen.String(), want)
 	}
@@ -61,14 +62,34 @@ func TestBoardFinishesAFullRow(t *testing.T) {
 	b, screen := testBoard(10)
 	b.Write([]byte(blocks(12)))
 	b.show([]stamped{hello, there})
-	want := blocks(12) + "\x1b[1A\r\x1b[J" + "█████\n" + "hello\n" + "█████\n" + "there\n" + blocks(2)
+	want := blocks(12) + "\x1b[1A\r\x1b[J" + "█████\n" + "hello\n" +
+		"█████" + blocks(2) + "\n" + "there\n" + "\x1b[2A\x1b[8G"
 	if screen.String() != want {
 		t.Errorf("got %q\nwant %q", screen.String(), want)
 	}
 
 	screen.Reset()
 	b.show([]stamped{hello, there})
-	want = "\x1b[2A\r\x1b[J" + "█████\n" + "there\n" + blocks(2)
+	want = "\r\x1b[J" + "█████" + blocks(2) + "\n" + "there\n" + "\x1b[2A\x1b[8G"
+	if screen.String() != want {
+		t.Errorf("got %q\nwant %q", screen.String(), want)
+	}
+}
+
+// Blocks that arrive after the level line is full go below the text.
+func TestBoardWrapsBlocksBelowTheText(t *testing.T) {
+	b, screen := testBoard(10)
+	b.Write([]byte(blocks(5)))
+	b.show([]stamped{hello})
+	screen.Reset()
+	b.Write([]byte(blocks(8)))
+	if want := blocks(5) + "\n\n" + blocks(3); screen.String() != want {
+		t.Errorf("got %q, want %q", screen.String(), want)
+	}
+
+	screen.Reset()
+	b.show([]stamped{hello})
+	want := "\x1b[2A\r\x1b[J" + "█████" + blocks(5) + "\n" + "hello\n" + blocks(3)
 	if screen.String() != want {
 		t.Errorf("got %q\nwant %q", screen.String(), want)
 	}
@@ -78,9 +99,11 @@ func TestBoardFinishesAFullRow(t *testing.T) {
 // blocks is one row to go back over, not two.
 func TestBoardFullRowOfBlocks(t *testing.T) {
 	b, screen := testBoard(10)
-	b.Write([]byte(blocks(10)))
+	b.Write([]byte(blocks(20)))
 	b.show([]stamped{hello})
-	want := blocks(10) + "\r\x1b[J" + "█████\n" + "hello\n" + blocks(5)
+	screen.Reset()
+	b.show([]stamped{hello})
+	want := "\x1b[2A\r\x1b[J" + "█████" + blocks(5) + "\n" + "hello\n" + blocks(10)
 	if screen.String() != want {
 		t.Errorf("got %q\nwant %q", screen.String(), want)
 	}
@@ -95,6 +118,18 @@ func TestBoardClose(t *testing.T) {
 	b.close()
 	if want := blocks(3) + "\n"; screen.String() != want {
 		t.Errorf("got %q, want %q", screen.String(), want)
+	}
+}
+
+// Stopped with the cursor on the row's level line, the board ends below the
+// row's text.
+func TestBoardCloseBelowTheRow(t *testing.T) {
+	b, screen := testBoard(20)
+	b.show([]stamped{hello})
+	screen.Reset()
+	b.close()
+	if screen.String() != "\n\n" {
+		t.Errorf("got %q, want two newlines", screen.String())
 	}
 }
 
