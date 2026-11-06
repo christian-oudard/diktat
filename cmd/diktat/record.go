@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -17,7 +18,11 @@ import (
 
 	"github.com/christian-oudard/diktat/internal/asr"
 	"github.com/christian-oudard/diktat/internal/audio"
+	"github.com/christian-oudard/diktat/internal/config"
 	"github.com/christian-oudard/diktat/internal/flagset"
+	"github.com/christian-oudard/diktat/internal/models"
+	"github.com/christian-oudard/diktat/internal/phrase"
+	"github.com/christian-oudard/diktat/internal/silence"
 )
 
 // runRecord captures from the microphone until Esc or Ctrl-C and writes the
@@ -45,6 +50,14 @@ func runRecord(args []string) {
 			log.Fatal(err)
 		}
 	}
+	if err := models.Check(models.Detector.Path()); err != nil {
+		log.Fatalf("The level meter needs %v\nFetch it with: diktat model %s", err, config.StartModel())
+	}
+	det, err := phrase.LoadDetector()
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer det.Close()
 	out := time.Now().Format("recording-2006-01-02T15-04-05.opus")
 
 	rec, err := audio.NewRecorder(0)
@@ -84,8 +97,9 @@ func runRecord(args []string) {
 			loaded <- m
 		}()
 	}
-	// textErr is why the text stopped, said once the recording is safe.
-	var textErr error
+	// textErr and meterErr are why the text or the meter stopped, said once
+	// the recording is safe.
+	var textErr, meterErr error
 	var rt streamer[[]stamped]
 	// On a terminal the meter and the text share the screen through a board,
 	// which puts each word under its own blocks. Otherwise the text goes
@@ -112,7 +126,9 @@ func runRecord(args []string) {
 
 	rec.Start()
 	fmt.Fprintf(os.Stderr, "Recording to %s. Press Esc to stop.\n", out)
-	tr := newTrace(meter)
+	tr := newTrace(meter, func(samples []int16) ([]silence.Span, error) {
+		return det.Speech(context.Background(), samples)
+	})
 	if bd != nil {
 		bd.glyph = tr.glyph
 	}
@@ -128,7 +144,9 @@ func runRecord(args []string) {
 		}
 		n += len(samples) / ch
 		mono := audio.Mix(samples, ch)
-		tr.add(mono)
+		if meterErr == nil {
+			meterErr = tr.add(mono)
+		}
 		rt.add(mono)
 		if bd != nil {
 			bd.add(mono)
@@ -158,6 +176,9 @@ loop:
 		}
 	}
 	write(rec.Stop())
+	if meterErr == nil {
+		meterErr = tr.finish()
+	}
 	restore()
 	// Stopped before the models loaded: what was said is still to be
 	// transcribed, so wait for them.
@@ -182,8 +203,14 @@ loop:
 	}
 	fmt.Fprintf(os.Stderr, "Saved %s (%s)\n", out,
 		(time.Duration(n) * time.Second / audio.SampleRate).Round(time.Second))
+	if meterErr != nil {
+		log.Printf("The level meter stopped partway: %v", meterErr)
+	}
 	if textErr != nil {
 		log.Fatalf("The text stopped partway: %v", textErr)
+	}
+	if meterErr != nil {
+		os.Exit(1)
 	}
 }
 

@@ -5,8 +5,10 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/christian-oudard/diktat/internal/audio"
+	"github.com/christian-oudard/diktat/internal/silence"
 )
 
 // heightStep is the score difference between neighbouring heights.
@@ -17,23 +19,21 @@ const heightStep = 5.0
 // brighter where a microphone holds its level near clipping.
 const brightnessWeight = 1.5
 
-// speechWindow is how many drawn blocks the speaker's typical score is taken
-// over: thirty seconds of speech, so a louder or quieter stretch moves the
-// scale slowly enough to show as louder or quieter first.
+// speechWindow is how many speech blocks the speaker's typical score is
+// taken over: thirty seconds of speech, so a louder or quieter stretch moves
+// the scale slowly enough to show as louder or quieter first.
 const speechWindow = 300
 
-// aboveNoise is how far above the noise floor a block has to be to draw at
-// all, in dB: the steady background moves about 4 dB from block to block.
-const aboveNoise = 6.0
+// hearPast is how much audio after a block the detector hears before the
+// block is drawn. Measured on a meeting recording, the detector's verdict on
+// a block this far back from the end of its window agreed with a pass over
+// the whole recording on every block, and on the newest block on 94%.
+const hearPast = 2 * frame
 
-// noiseWindow is how many blocks back the noise floor looks: five seconds,
-// long enough that speech has dropped back to the room between words at
-// least once, short enough to take in a fan that starts.
-const noiseWindow = 50
-
-// digitalSilence is the level below which a block is a device delivering
-// zeros rather than a room, which a headset's gate holds near -95 dBFS.
-const digitalSilence = -105.0
+// detectWindow is how much audio the detector is run over, ending at the
+// newest sample: enough before the blocks being decided for it to tell their
+// onset, and about 8 ms a run.
+const detectWindow = 2 * audio.SampleRate
 
 // frame is the span drawn as one character.
 const frame = audio.SampleRate / 10
@@ -80,53 +80,52 @@ func effort(b []int16, level float64) float64 {
 	return level + brightnessWeight*brightness
 }
 
-// trace writes one block per 100 ms of audio as it arrives, and leaves the
-// wrapping to the terminal.
+// trace writes one block per 100 ms of audio, once the detector has decided
+// whether it is speech, and leaves the wrapping to the terminal.
 type trace struct {
-	out     io.Writer
-	recent  []float64 // levels of the last noiseWindow blocks
-	speech  []float64 // scores of the last speechWindow blocks drawn
-	pending []int16   // samples short of a whole frame
+	out    io.Writer
+	speech func([]int16) ([]silence.Span, error)
+	// heard is the audio from sample base on: the detector's window, and any
+	// blocks still to be drawn.
+	heard []int16
+	base  int
+	// voiced is, for every block drawn, whether it was speech.
+	voiced []bool
+	scores []float64 // of the last speechWindow speech blocks
 }
 
-func newTrace(out io.Writer) *trace {
-	return &trace{out: out}
+func newTrace(out io.Writer, speech func([]int16) ([]silence.Span, error)) *trace {
+	return &trace{out: out, speech: speech}
 }
 
-// noiseFloor is the quietest recent block level. Speech keeps falling back to
-// the room between words, and steady noise does not move, so the minimum finds
-// the room without knowing when anybody spoke. A recording starts in the room,
-// so its first block is the floor; before any block it is +Inf.
-func (t *trace) noiseFloor() float64 {
-	if len(t.recent) == 0 {
-		return math.Inf(1)
-	}
-	return slices.Min(t.recent)
-}
-
-// typical is the speaker's usual score: the 75th percentile of the blocks
-// drawn recently, so the scale follows the voice rather than the microphone,
-// and the quieter pauses inside speech do not drag it down.
+// typical is the speaker's usual score: the 75th percentile of the recent
+// speech blocks, so the scale follows the voice rather than the microphone,
+// and the quieter moments inside speech do not drag it down.
 func (t *trace) typical() float64 {
-	s := slices.Sorted(slices.Values(t.speech))
+	s := slices.Sorted(slices.Values(t.scores))
 	return s[len(s)*3/4]
 }
 
-// glyph is how a stretch of audio draws on the meter's present scale, without
-// moving it: a block as it arrives, or the span of a word drawn over it.
-func (t *trace) glyph(f []int16) rune {
+// glyph is how a stretch of audio centred on sample at draws on the meter's
+// present scale, without moving it: a block as it is drawn, or the span of a
+// word drawn over it. It is blank unless the block it is centred in was
+// speech.
+func (t *trace) glyph(f []int16, at int) rune {
 	if len(f) == 0 {
 		return heights[0]
 	}
 	if hasClipped(f) {
 		return clipped
 	}
+	if k := at / frame; k >= len(t.voiced) || !t.voiced[k] {
+		return heights[0]
+	}
 	level := blockLevel(f)
-	if level < t.noiseFloor()+aboveNoise {
+	if math.IsInf(level, -1) {
 		return heights[0]
 	}
 	score := effort(f, level)
-	if len(t.speech) == 0 {
+	if len(t.scores) == 0 {
 		return heights[height(score, score)]
 	}
 	return heights[height(score, t.typical())]
@@ -138,27 +137,56 @@ func hasClipped(f []int16) bool {
 	})
 }
 
-func (t *trace) add(samples []int16) {
-	t.pending = append(t.pending, samples...)
-	var b strings.Builder
-	i := 0
-	for ; i+frame <= len(t.pending); i += frame {
-		f := t.pending[i : i+frame]
-		level := blockLevel(f)
-		if level >= digitalSilence {
-			t.recent = append(t.recent, level)
-			if len(t.recent) > noiseWindow {
-				t.recent = t.recent[1:]
-			}
-		}
-		if !hasClipped(f) && level >= t.noiseFloor()+aboveNoise {
-			t.speech = append(t.speech, effort(f, level))
-			if len(t.speech) > speechWindow {
-				t.speech = t.speech[1:]
-			}
-		}
-		b.WriteRune(t.glyph(f))
+// add takes more of the recording and draws every block the detector has now
+// heard far enough past.
+func (t *trace) add(samples []int16) error {
+	t.heard = append(t.heard, samples...)
+	return t.draw((t.base + len(t.heard) - hearPast) / frame)
+}
+
+// finish draws every whole block left, for when the recording has stopped.
+func (t *trace) finish() error {
+	return t.draw((t.base + len(t.heard)) / frame)
+}
+
+// draw draws the blocks up to block upTo.
+func (t *trace) draw(upTo int) error {
+	first := len(t.voiced)
+	if upTo <= first {
+		return nil
 	}
-	t.pending = append(t.pending[:0], t.pending[i:]...)
-	io.WriteString(t.out, b.String())
+	end := t.base + len(t.heard)
+	from := max(min(first*frame, end-detectWindow), t.base)
+	spans, err := t.speech(t.heard[from-t.base:])
+	if err != nil {
+		return err
+	}
+	var b strings.Builder
+	for k := first; k < upTo; k++ {
+		f := t.heard[k*frame-t.base : (k+1)*frame-t.base]
+		t.voiced = append(t.voiced, inSpeech(spans, k*frame-from))
+		if level := blockLevel(f); t.voiced[k] && !hasClipped(f) && !math.IsInf(level, -1) {
+			t.scores = append(t.scores, effort(f, level))
+			if len(t.scores) > speechWindow {
+				t.scores = t.scores[1:]
+			}
+		}
+		b.WriteRune(t.glyph(f, k*frame+frame/2))
+	}
+	keep := max(min(upTo*frame, end-detectWindow), t.base)
+	t.heard = slices.Clone(t.heard[keep-t.base:])
+	t.base = keep
+	_, err = io.WriteString(t.out, b.String())
+	return err
+}
+
+// inSpeech is whether most of the block starting at sample at is inside the
+// spans.
+func inSpeech(spans []silence.Span, at int) bool {
+	sample := func(d time.Duration) int { return int(d * audio.SampleRate / time.Second) }
+	in := 0
+	for _, s := range spans {
+		in += max(min(sample(s.End), at+frame)-max(sample(s.Start), at), 0)
+	}
+	return in > frame/2
 }

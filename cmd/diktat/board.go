@@ -24,8 +24,9 @@ import (
 type board struct {
 	meter, text io.Writer
 	width       func() int
-	// glyph draws a stretch of audio on the meter's scale.
-	glyph func([]int16) rune
+	// glyph draws a stretch of audio, centred on a sample, on the meter's
+	// scale.
+	glyph func([]int16, int) rune
 	// audio is the recording from sample base on, which is all a row still
 	// to be drawn can need.
 	audio []int16
@@ -73,7 +74,7 @@ func (b *board) show(words []stamped) {
 
 	sound := func(from, to int) rune {
 		at := func(i int) int { return min(max(i-b.base, 0), len(b.audio)) }
-		return b.glyph(b.audio[at(from):at(to)])
+		return b.glyph(b.audio[at(from):at(to)], (from+to)/2)
 	}
 	fit := audible(words[min(b.done, len(words)):], b.prev, sound)
 	rows := wordRows(fit, w, sound)

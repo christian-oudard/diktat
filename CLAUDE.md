@@ -68,7 +68,7 @@ never implicitly.
 - `internal/phrase` - where a dictation still being recorded can be cut: the
   voice activity detector, fetched with every model, and the rule for which
   pause ends a phrase. `dev replay --mode phrases` replays a recording through
-  it.
+  it. `diktat record` asks the same detector which meter blocks are speech.
 - `internal/asr` - one `Model` over transcribe.cpp: load, transcribe, and what
   it costs. Picks a discrete GPU, else an integrated one, else the CPU.
 - `internal/audio` - capture through malgo, plus the length buckets and the

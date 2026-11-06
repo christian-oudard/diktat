@@ -12,7 +12,7 @@ import (
 func testBoard(width int) (*board, *bytes.Buffer) {
 	var screen bytes.Buffer
 	b := &board{meter: &screen, text: &screen, width: func() int { return width },
-		glyph: func(f []int16) rune {
+		glyph: func(f []int16, _ int) rune {
 			for _, s := range f {
 				if s != 0 {
 					return '█'

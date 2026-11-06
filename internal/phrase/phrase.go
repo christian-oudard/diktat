@@ -52,16 +52,25 @@ func (d *Detector) Close() { d.model.Close() }
 // End is the number of samples at the start of a recording still in progress
 // that hold finished phrases, or 0 if there are none yet.
 func (d *Detector) End(ctx context.Context, samples []int16) (int, error) {
-	res, err := d.model.Run(ctx, audio.Floats(samples), &transcribe.RunOptions{Diarize: transcribe.ModeOn})
+	speech, err := d.Speech(ctx, samples)
 	if err != nil {
 		return 0, err
+	}
+	length := time.Duration(len(samples)) * time.Second / audio.SampleRate
+	return int(end(speech, length) * audio.SampleRate / time.Second), nil
+}
+
+// Speech is where in samples somebody is speaking.
+func (d *Detector) Speech(ctx context.Context, samples []int16) ([]silence.Span, error) {
+	res, err := d.model.Run(ctx, audio.Floats(samples), &transcribe.RunOptions{Diarize: transcribe.ModeOn})
+	if err != nil {
+		return nil, err
 	}
 	speech := make([]silence.Span, len(res.SpeakerSegments))
 	for i, r := range res.SpeakerSegments {
 		speech[i] = silence.Span{Start: r.Start, End: r.End}
 	}
-	length := time.Duration(len(samples)) * time.Second / audio.SampleRate
-	return int(end(speech, length) * audio.SampleRate / time.Second), nil
+	return speech, nil
 }
 
 // end is where the last pause of at least pause, after at least shortest of
