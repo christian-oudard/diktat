@@ -12,16 +12,19 @@ import (
 )
 
 // Read reads any audio file as 16 kHz mono, which is what every model here
-// takes. A WAV is read directly and anything else goes through ffmpeg.
+// takes. A 16 kHz WAV is read directly and anything else goes through ffmpeg.
 //
 // Worth shelling out for, because a recording arrives as whatever the thing
 // that made it writes: a phone gives .m4a, a screen recorder gives .mkv, and
 // the workshop this was built for arrived as .ac3 and .opus. Converting by hand
 // first is a step to get wrong -- the wrong rate, or a stereo file kept in
 // stereo -- and it is a step ffmpeg does not need help with.
-func Read(path string) ([]float32, int, error) {
+func Read(path string) ([]float32, error) {
 	if strings.EqualFold(filepath.Ext(path), ".wav") {
-		return ReadWAV(path)
+		samples, rate, err := ReadWAV(path)
+		if err != nil || rate == SampleRate {
+			return samples, err
+		}
 	}
 	// Raw floats rather than a WAV, since a WAV written to a pipe carries a
 	// length nobody knew yet in its header.
@@ -32,9 +35,9 @@ func Read(path string) ([]float32, int, error) {
 	cmd.Stderr = &errs
 	if err := cmd.Run(); err != nil {
 		if _, missing := err.(*exec.Error); missing {
-			return nil, 0, fmt.Errorf("%s is not a WAV, and ffmpeg is not installed to convert it", path)
+			return nil, fmt.Errorf("%s is not a 16 kHz WAV, and ffmpeg is not installed to convert it", path)
 		}
-		return nil, 0, fmt.Errorf("ffmpeg %s: %v: %s", path, err, strings.TrimSpace(errs.String()))
+		return nil, fmt.Errorf("ffmpeg %s: %v: %s", path, err, strings.TrimSpace(errs.String()))
 	}
 	raw := out.Bytes()
 	samples := make([]float32, len(raw)/4)
@@ -42,7 +45,7 @@ func Read(path string) ([]float32, int, error) {
 		samples[i] = math.Float32frombits(binary.LittleEndian.Uint32(raw[4*i:]))
 	}
 	if len(samples) == 0 {
-		return nil, 0, fmt.Errorf("%s has no audio", path)
+		return nil, fmt.Errorf("%s has no audio", path)
 	}
-	return samples, SampleRate, nil
+	return samples, nil
 }

@@ -149,12 +149,9 @@ func recordings(paths []string, last int) ([]recording, error) {
 // load reads a recording into the form a capture is held in, so a file
 // follows exactly the path a recording does.
 func load(path string) ([]int16, error) {
-	samples, rate, err := wav.Read(path)
+	samples, err := wav.Read(path)
 	if err != nil {
 		return nil, err
-	}
-	if rate != audio.SampleRate {
-		return nil, fmt.Errorf("%s: sample rate %d != %d", path, rate, audio.SampleRate)
 	}
 	return audio.Ints(samples), nil
 }

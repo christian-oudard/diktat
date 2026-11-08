@@ -78,12 +78,9 @@ func runTranscribe(args []string) {
 		log.Fatalf("%s does not take %s. It takes: %s", p.Name, lang, p.Codes())
 	}
 
-	samples, rate, err := wav.Read(fs.Arg(0))
+	samples, err := wav.Read(fs.Arg(0))
 	if err != nil {
 		log.Fatalf("read audio: %v", err)
-	}
-	if rate != transcript.SampleRate {
-		log.Fatalf("%s is %d Hz; the models take 16 kHz mono", fs.Arg(0), rate)
 	}
 	clip := time.Duration(len(samples)) * time.Second / transcript.SampleRate
 	log.Printf("%s of audio, %s", clip.Round(time.Second), p.Name)

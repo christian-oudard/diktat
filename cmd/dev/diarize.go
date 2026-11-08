@@ -53,14 +53,11 @@ func runDiarize(args []string) {
 		log.Fatalf("unknown preset %q", *preset)
 	}
 
-	samples, rate, err := wav.Read(fs.Arg(0))
+	samples, err := wav.Read(fs.Arg(0))
 	if err != nil {
 		log.Fatalf("read audio: %v", err)
 	}
-	if rate != 16000 {
-		log.Fatalf("%s is %d Hz; the models take 16 kHz mono", fs.Arg(0), rate)
-	}
-	clip := time.Duration(len(samples)) * time.Second / time.Duration(rate)
+	clip := time.Duration(len(samples)) * time.Second / wav.SampleRate
 
 	modelPath := models.Resolve(*name)
 	if err := models.Check(modelPath); err != nil {

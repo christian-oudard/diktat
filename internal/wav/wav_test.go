@@ -36,3 +36,19 @@ func TestWriteReadWAVRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// A speech synthesiser writes 24 kHz and a recorder 44.1 or 48 kHz, and the
+// models take only 16 kHz.
+func TestReadResamplesWAV(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "24k.wav")
+	if err := WriteWAV(path, make([]float32, 24000), 24000); err != nil {
+		t.Fatalf("WriteWAV: %v", err)
+	}
+	got, err := Read(path)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if len(got) != SampleRate {
+		t.Fatalf("one second read as %d samples, want %d", len(got), SampleRate)
+	}
+}
