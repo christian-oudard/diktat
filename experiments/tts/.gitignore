@@ -1,0 +1,4 @@
+# Downloaded weights, upstream checkouts and generated audio.
+/models/
+/upstream/
+/out/

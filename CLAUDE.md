@@ -91,6 +91,9 @@ never implicitly.
   in binary units under one precision rule, since the menu, the download
   progress and the daemon's memory lines print the same kind of number and were
   each rounding it differently.
+- `experiments/tts/` - speech generation experiments, not part of diktat. Its
+  own flake, so diktat's lock and build never see its inputs; the README is the
+  plan. Generated audio is scored with `dev replay`.
 
 ## Runtime contract
 
