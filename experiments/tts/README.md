@@ -305,6 +305,14 @@ Results log:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 |  |  |  |  |  |  |  |  |  |  |  |
 
+## Other candidates
+
+Not yet tried.
+
+- Ming-3.0-tts (7.9B MoE, 1.3B active): the largest other open option and recent, with natural-language control and 14 non-verbal tags. The best large second choice, though no non-verbal benchmark for it is known.
+- Orpheus TTS (3B, Apache 2.0): the best tag correctness among open models on non-verbal sounds, so the benchmark-backed choice for those. Smaller, but the evidence is better.
+- Fish Audio S2 Pro (4B): a lighter Fish fallback to Drama 3, and possibly easier to fine-tune on Modal.
+
 ## Sources
 
 - [Breeze-TTS-2.cpp (Hugging Face)](https://huggingface.co/HoppouAI/Breeze-TTS-2.cpp) and [GitHub](https://github.com/HoppouAI/Breeze-TTS-2.cpp)
