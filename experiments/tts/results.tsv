@@ -12,3 +12,12 @@ breeze-q4_k/whisper	out/breeze-q4_k-whisper.wav	10.58	3.44	3.08	402
 breeze-q4_k/laugh	out/breeze-q4_k-laugh.wav	11.61	2.32	5.00	403
 breeze-q8_0-cfg2.5/angry	out/breeze-q8_0-angry-cfg2.5.wav	17.62	5.68	3.10	401
 breeze-q8_0-cfg2.5/whisper	out/breeze-q8_0-whisper-cfg2.5.wav	11.98	3.36	3.57	401
+step-awq/neutral	out/step-neutral.wav	9.24	5.52	1.67	6034
+step-awq/numbers	out/step-numbers.wav	8.76	10.20	0.86	6034
+step-awq/angry	out/step-angry.wav	5.49	3.96	1.39	6034
+step-awq/angry-edit	out/step-angry-edit.wav	4.94	4.20	1.18	6034
+step-awq/whisper	out/step-whisper.wav	5.44	3.60	1.51	6034
+step-awq/whisper-edit	out/step-whisper-edit.wav	4.32	3.48	1.24	6034
+step-awq/laugh	out/step-laugh.wav	4.68	2.40	1.95	6034
+step-awq/laugh-edit	out/step-laugh-edit.wav	3.53	3.24	1.09	6034
+breeze-q8_0+step/angry-edit	out/breeze-q8_0-angry-step-edit.wav	5.72	3.72	1.54	6034
