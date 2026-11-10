@@ -1,0 +1,14 @@
+label	output	wall_s	audio_s	rtf	peak_rss_mib
+breeze-q8/clone	out/breeze-q8-clone.wav	13.88	2.48	5.60	402
+breeze-q8_0/neutral	out/breeze-q8_0-neutral.wav	32.36	5.12	6.32	402
+breeze-q8_0/numbers	out/breeze-q8_0-numbers.wav	29.27	10.24	2.86	402
+breeze-q8_0/angry	out/breeze-q8_0-angry.wav	16.46	4.88	3.37	402
+breeze-q8_0/whisper	out/breeze-q8_0-whisper.wav	12.12	3.04	3.99	403
+breeze-q8_0/laugh	out/breeze-q8_0-laugh.wav	14.09	3.52	4.00	402
+breeze-q4_k/neutral	out/breeze-q4_k-neutral.wav	16.08	5.20	3.09	402
+breeze-q4_k/numbers	out/breeze-q4_k-numbers.wav	22.30	9.84	2.27	403
+breeze-q4_k/angry	out/breeze-q4_k-angry.wav	12.62	4.64	2.72	402
+breeze-q4_k/whisper	out/breeze-q4_k-whisper.wav	10.58	3.44	3.08	402
+breeze-q4_k/laugh	out/breeze-q4_k-laugh.wav	11.61	2.32	5.00	403
+breeze-q8_0-cfg2.5/angry	out/breeze-q8_0-angry-cfg2.5.wav	17.62	5.68	3.10	401
+breeze-q8_0-cfg2.5/whisper	out/breeze-q8_0-whisper-cfg2.5.wav	11.98	3.36	3.57	401

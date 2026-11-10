@@ -109,6 +109,19 @@ Facts: 24 kHz output, English and Mandarin.
 - Push --instruction: age, gender, accent ("an elderly Scottish man"), pace, mood. Accent control via description is not documented, so this is a real test.
 - Clone your own voice, then compare q8\_0 against q4\_k for quality loss.
 
+### Results
+
+Use q8\_0. Measured on an Intel Arc (Meteor Lake) iGPU over `lines.tsv`, cloning ref\_voice.wav:
+
+| | q8\_0 | q4\_k |
+| --- | --- | --- |
+| Peak GPU memory | 3758 MiB | 2770 MiB |
+| Per 80 ms frame, warm | 182 ms | 124 ms |
+| Laugh at --cfg-scale 2.5 | Laughs | Speaks the words only |
+| "Flight 2047" | Right | "twenty four seven" |
+
+q4\_k saves a gigabyte and a third of the time, and loses vocal events and some reading accuracy. Plain technical narration is good on both. At --cfg-scale 1 the angry line does not sound angry and the whisper is only mildly whispery.
+
 ## Phase 2: Step-Audio-EditX (high resource, GPU-bound)
 
 Why: the most explicit, repeatable controls of any open model. It does zero-shot TTS and also edits any existing clip, including output from the other two models.
