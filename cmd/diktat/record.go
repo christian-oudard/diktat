@@ -279,6 +279,11 @@ func termios(fd uintptr, req uintptr, t *syscall.Termios) error {
 // to the original as mono at 32k does, measured on eight seconds of speech
 // with each further channel delayed and given its own noise; less fell short
 // with two channels at 48k and six at 192k.
+//
+// Past two channels the file is marked as discrete channels rather than a
+// speaker layout. Opus otherwise takes only the surround layouts, which
+// refuses three and four channels outright, and treats the fourth of six as a
+// subwoofer: low-passed in the file and left out of a mix to mono.
 type encoder struct {
 	cmd  *exec.Cmd
 	in   io.WriteCloser
@@ -287,11 +292,15 @@ type encoder struct {
 
 func startEncoder(path string, channels int) (*encoder, error) {
 	e := &encoder{}
-	e.cmd = exec.Command("ffmpeg", "-v", "error", "-n",
+	args := []string{"-v", "error", "-n",
 		"-f", "s16le", "-ar", strconv.Itoa(audio.SampleRate),
 		"-ac", strconv.Itoa(channels), "-i", "-",
 		"-c:a", "libopus", "-b:a", fmt.Sprintf("%dk", 40*channels),
-		"-application", "voip", path)
+		"-application", "voip"}
+	if channels > 2 {
+		args = append(args, "-mapping_family", "255")
+	}
+	e.cmd = exec.Command("ffmpeg", append(args, path)...)
 	e.cmd.Stderr = &e.errs
 	// Its own process group, so Ctrl-C or a closed terminal reaches only
 	// diktat, which then ends the file. Signalled with the rest of the group,

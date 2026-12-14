@@ -4,6 +4,15 @@
 the current directory. It keeps every channel the microphone delivers, at 16
 kHz and 40 kbit/s a channel, so a laptop's pair of microphones is saved as
 stereo. The level meter and the text below work on the channels mixed to one.
+
+A microphone array of three channels or more is saved as discrete channels,
+not as a speaker layout. Opus has layouts only for surround sound: none for
+three or four channels, so those would not encode, and in the ones it has the
+fourth channel is a subwoofer, which it low-passes. Reading the file back,
+`diktat transcribe` averages discrete channels equally, because ffmpeg mixing
+them to mono by itself guesses a surround layout from the count and leaves the
+subwoofer's channel out.
+
 Esc or Ctrl-C stops it and exits 0, as does SIGINT, SIGTERM, or closing the
 terminal. Other keys, including arrows and other keys that begin with an escape
 byte, are ignored and not echoed.
