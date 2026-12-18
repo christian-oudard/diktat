@@ -24,13 +24,8 @@ import (
 type board struct {
 	meter, text io.Writer
 	width       func() int
-	// glyph draws a stretch of audio, centred on a sample, on the meter's
-	// scale.
-	glyph func([]int16, int) rune
-	// audio is the recording from sample base on, which is all a row still
-	// to be drawn can need.
-	audio []int16
-	base  int
+	// recent holds all the audio a row still to be drawn can need.
+	recent
 	// blocks is every block the meter has drawn. Those from shown on are at
 	// the bottom. If row is set, those before wrap are on the level line of
 	// the row being written, and the rest below its text.
@@ -53,7 +48,31 @@ func (b *board) Write(p []byte) (int, error) {
 	return b.meter.Write(p)
 }
 
-func (b *board) add(samples []int16) { b.audio = append(b.audio, samples...) }
+// recent is the recording from sample base on, for fitting words to their
+// sound.
+type recent struct {
+	// glyph draws a stretch of audio, centred on a sample, on the meter's
+	// scale.
+	glyph func([]int16, int) rune
+	audio []int16
+	base  int
+}
+
+func (r *recent) add(samples []int16) { r.audio = append(r.audio, samples...) }
+
+// sound draws the audio from sample from to sample to.
+func (r *recent) sound(from, to int) rune {
+	at := func(i int) int { return min(max(i-r.base, 0), len(r.audio)) }
+	return r.glyph(r.audio[at(from):at(to)], (from+to)/2)
+}
+
+// drop lets go of the audio before sample to.
+func (r *recent) drop(to int) {
+	if cut := to - r.base; cut > 0 {
+		r.audio = slices.Clone(r.audio[min(cut, len(r.audio)):])
+		r.base = to
+	}
+}
 
 // show draws words, all of the text so far, in place of the bottom area.
 func (b *board) show(words []stamped) {
@@ -72,12 +91,8 @@ func (b *board) show(words []stamped) {
 	}
 	fmt.Fprint(b.meter, "\r\x1b[J")
 
-	sound := func(from, to int) rune {
-		at := func(i int) int { return min(max(i-b.base, 0), len(b.audio)) }
-		return b.glyph(b.audio[at(from):at(to)], (from+to)/2)
-	}
-	fit := audible(words[min(b.done, len(words)):], b.prev, sound)
-	rows := wordRows(fit, w, sound)
+	fit := audible(words[min(b.done, len(words)):], b.prev, b.sound)
+	rows := wordRows(fit, w, b.sound)
 	for ; len(rows) > 1; rows = rows[1:] {
 		b.draw(rows[0])
 		b.done += rows[0].words
@@ -88,10 +103,7 @@ func (b *board) show(words []stamped) {
 	if b.row = len(rows) == 1; b.row {
 		end = fit[len(fit)-1].end
 	}
-	if cut := b.prev - b.base; cut > 0 {
-		b.audio = slices.Clone(b.audio[min(cut, len(b.audio)):])
-		b.base = b.prev
-	}
+	b.drop(b.prev)
 	b.shown = min((end+frame/2)/frame, len(b.blocks))
 	if !b.row {
 		fmt.Fprint(b.meter, string(b.blocks[b.shown:]))

@@ -50,6 +50,16 @@ they are said, once the model has settled on them, and do not change after
 that. After Esc, the rest is transcribed and printed before the file is
 reported saved.
 
+The text is also written beside the recording, as
+`<recording>_live_transcript.md`, in the layout of `diktat transcribe`'s
+`_transcript.md` without the speaker labels: a heading, then paragraphs that
+break at a pause of two seconds after a finished sentence. The model stamps a
+word as starting where the word before it ended, so the pause is measured
+from the words fitted to their sound, as the terminal draws them. Words go
+into the file as they are finished, so it grows with the recording and a
+crash keeps what was transcribed. It is a first draft: `diktat transcribe`
+on the saved audio gives speaker labels, in a file of its own.
+
 On a terminal, the text is drawn as rows of words with a level over every
 column, taken from the audio that column stands for. A word's letters stand
 for the word's own audio, stretched or squeezed to their width; the

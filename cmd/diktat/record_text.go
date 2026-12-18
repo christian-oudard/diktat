@@ -13,6 +13,7 @@ import (
 	"github.com/christian-oudard/diktat/internal/audio"
 	"github.com/christian-oudard/diktat/internal/config"
 	"github.com/christian-oudard/diktat/internal/models"
+	"github.com/christian-oudard/diktat/internal/transcript"
 )
 
 // wordsOf joins tokens into words: a token that starts with a space starts a
@@ -67,6 +68,68 @@ func (p *printer) print(word string) {
 	p.open = !strings.ContainsAny(word[len(word)-1:], ".?!")
 	if !p.open {
 		fmt.Fprintln(p.w)
+	}
+}
+
+// document writes the text as `diktat transcribe` lays out its own, under a
+// heading and in paragraphs that break where transcript.Break says, without
+// speaker labels. Like the printer, it writes each word once the next one
+// shows it is finished, so the file grows with the recording.
+type document struct {
+	w io.Writer
+	// recent is the audio the words still to be written were heard in. The
+	// streaming model stamps a word as starting where the word before it
+	// ended, so the pause between them is only found in the sound.
+	recent
+	done int
+	// said is the last word written, and end where its sound ended.
+	said string
+	end  int
+	// err is the first write that failed.
+	err error
+}
+
+func newDocument(w io.Writer, title string, glyph func([]int16, int) rune) *document {
+	d := &document{w: w, recent: recent{glyph: glyph}}
+	d.write("# " + title + "\n\n")
+	return d
+}
+
+func (d *document) show(words []stamped) {
+	fit := audible(words[min(d.done, len(words)):], d.end, d.sound)
+	for _, w := range fit[:max(len(fit)-1, 0)] {
+		d.put(w)
+	}
+	d.drop(d.end)
+}
+
+// close writes the last word, which nothing after it will finish.
+func (d *document) close(words []stamped) {
+	for _, w := range audible(words[min(d.done, len(words)):], d.end, d.sound) {
+		d.put(w)
+	}
+	if d.said != "" {
+		d.write("\n")
+	}
+}
+
+func (d *document) put(w stamped) {
+	gap := time.Duration(w.start-d.end) * time.Second / audio.SampleRate
+	switch {
+	case d.said == "":
+	case transcript.Break(d.said, gap):
+		d.write("\n\n")
+	default:
+		d.write(" ")
+	}
+	d.write(w.text)
+	d.done++
+	d.said, d.end = w.text, w.end
+}
+
+func (d *document) write(s string) {
+	if _, err := io.WriteString(d.w, s); err != nil && d.err == nil {
+		d.err = err
 	}
 }
 

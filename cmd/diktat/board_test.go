@@ -7,27 +7,33 @@ import (
 )
 
 // A terminal width columns wide, with the meter and the text on one screen,
-// and twelve frames of audio: sound for five, silence for one, sound for four,
-// silence for two. Any sound draws full and silence blank.
+// and the audio of testRecent.
 func testBoard(width int) (*board, *bytes.Buffer) {
 	var screen bytes.Buffer
 	b := &board{meter: &screen, text: &screen, width: func() int { return width },
-		glyph: func(f []int16, _ int) rune {
-			for _, s := range f {
-				if s != 0 {
-					return '█'
-				}
+		recent: testRecent()}
+	return b, &screen
+}
+
+// Twelve frames of audio: sound for five, silence for one, sound for four,
+// silence for two. Any sound draws full and silence blank.
+func testRecent() recent {
+	r := recent{glyph: func(f []int16, _ int) rune {
+		for _, s := range f {
+			if s != 0 {
+				return '█'
 			}
-			return ' '
-		}}
+		}
+		return ' '
+	}}
 	audio := make([]int16, 12*frame)
 	for i := range audio {
 		if i < 5*frame || i >= 6*frame && i < 10*frame {
 			audio[i] = 1000
 		}
 	}
-	b.add(audio)
-	return b, &screen
+	r.add(audio)
+	return r
 }
 
 func blocks(n int) string { return strings.Repeat("▄", n) }

@@ -27,7 +27,7 @@ import (
 
 // runRecord captures from the microphone until Esc or Ctrl-C and writes the
 // audio to the current directory as Opus, for `diktat transcribe` to take
-// later. The capture is 16 kHz, what the models expect without resampling,
+// later. With --text, the live transcript goes beside it as Markdown. The capture is 16 kHz, what the models expect without resampling,
 // with every channel the microphone has: two microphones a few centimetres
 // apart hear a voice at different times and levels, which a mix to one
 // discards for good.
@@ -59,6 +59,14 @@ func runRecord(args []string) {
 	}
 	defer det.Close()
 	out := time.Now().Format("recording-2006-01-02T15-04-05.opus")
+	var txt *os.File
+	if showText {
+		txt, err = os.OpenFile(strings.TrimSuffix(out, ".opus")+"_live_transcript.md",
+			os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
 
 	rec, err := audio.NewRecorder(0)
 	if err != nil {
@@ -123,14 +131,24 @@ func runRecord(args []string) {
 			bd.close()
 		}
 	}
-
 	rec.Start()
-	fmt.Fprintf(os.Stderr, "Recording to %s. Press Esc to stop.\n", out)
+	fmt.Fprintf(os.Stderr, "Recording to %s\n", out)
+	if txt != nil {
+		fmt.Fprintf(os.Stderr, "Transcribing to %s\n", txt.Name())
+	}
+	fmt.Fprintln(os.Stderr, "Press Esc to stop.")
 	tr := newTrace(meter, func(samples []int16) ([]silence.Span, error) {
 		return det.Speech(context.Background(), samples)
 	})
 	if bd != nil {
 		bd.glyph = tr.glyph
+	}
+	var doc *document
+	if txt != nil {
+		doc = newDocument(txt, strings.TrimSuffix(out, ".opus"), tr.glyph)
+		screenShow, screenEnd := show, end
+		show = func(words []stamped) { screenShow(words); doc.show(words) }
+		end = func(words []stamped) { screenEnd(words); doc.close(words) }
 	}
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
@@ -150,6 +168,9 @@ func runRecord(args []string) {
 		rt.add(mono)
 		if bd != nil {
 			bd.add(mono)
+		}
+		if doc != nil {
+			doc.add(mono)
 		}
 	}
 loop:
@@ -203,6 +224,15 @@ loop:
 	}
 	fmt.Fprintf(os.Stderr, "Saved %s (%s)\n", out,
 		(time.Duration(n) * time.Second / audio.SampleRate).Round(time.Second))
+	if txt != nil {
+		if doc.err != nil {
+			log.Fatalf("write %s: %v", txt.Name(), doc.err)
+		}
+		if err := txt.Close(); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Fprintf(os.Stderr, "Saved %s\n", txt.Name())
+	}
 	if meterErr != nil {
 		log.Printf("The level meter stopped partway: %v", meterErr)
 	}
